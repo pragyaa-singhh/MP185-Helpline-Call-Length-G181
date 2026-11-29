@@ -1,7 +1,7 @@
-
 from pathlib import Path
 
 import pandas as pd
+import yaml
 import mlflow
 import mlflow.sklearn
 
@@ -15,19 +15,18 @@ from sklearn.metrics import mean_absolute_error
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+with open(ROOT / "params.yaml", "r") as file:
+    PARAMS = yaml.safe_load(file)
+
 DATA_PATH = ROOT / "data" / "processed" / "train_clean.csv"
 
-NUMERIC_FEATURES = [
-    "queue_wait_sec",
-    "agent_exp_months",
-    "previous_calls",
-    "issue_count",
-    "hour",
-    "caller_age"
-]
+NUMERIC_FEATURES = PARAMS["features"]["numeric"]
+CATEGORICAL_FEATURES = PARAMS["features"]["categorical"]
+TARGET = PARAMS["target"]
 
-CATEGORICAL_FEATURES = ["language", "team"]
-TARGET = "handle_min"
+MODEL_PARAMS = PARAMS["model"]
+RANDOM_STATE = MODEL_PARAMS["random_state"]
 
 EXPERIMENT_NAME = "MP185-Helpline-Call-Length"
 MODEL_NAME = "MP185-Helpline-Call-Length"
@@ -35,7 +34,10 @@ MODEL_NAME = "MP185-Helpline-Call-Length"
 CONFIGURATIONS = [
     {"n_estimators": 50, "max_depth": 4},
     {"n_estimators": 100, "max_depth": 6},
-    {"n_estimators": 200, "max_depth": 10}
+    {
+        "n_estimators": MODEL_PARAMS["n_estimators"],
+        "max_depth": MODEL_PARAMS["max_depth"],
+    },
 ]
 
 
@@ -60,7 +62,7 @@ def create_pipeline(n_estimators, max_depth):
         ("regressor", RandomForestRegressor(
             n_estimators=n_estimators,
             max_depth=max_depth,
-            random_state=42,
+            random_state=RANDOM_STATE,
             n_jobs=-1
         ))
     ])
@@ -77,7 +79,7 @@ def train_model():
         X,
         y,
         test_size=0.2,
-        random_state=42
+        random_state=RANDOM_STATE
     )
 
     mlflow.set_experiment(EXPERIMENT_NAME)
@@ -105,7 +107,7 @@ def train_model():
                 "n_estimators": config["n_estimators"],
                 "max_depth": config["max_depth"],
                 "test_size": 0.2,
-                "random_state": 42
+                "random_state": RANDOM_STATE
             })
 
             mlflow.log_metric("MAE", mae)
@@ -135,11 +137,7 @@ def train_model():
     print("-------------------")
 
     for result in results:
-        print(
-            result["config"],
-            "MAE:",
-            round(result["mae"], 4)
-        )
+        print(result["config"], "MAE:", round(result["mae"], 4))
 
     print("\nBEST MODEL")
     print("Configuration:", best_result["config"])
